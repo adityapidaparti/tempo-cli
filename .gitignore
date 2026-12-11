@@ -1,0 +1,4 @@
+/target
+/.hegel
+/mutants.out*
+.DS_Store
