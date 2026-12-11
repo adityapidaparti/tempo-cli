@@ -12,6 +12,7 @@ use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
+#[cfg(target_os = "macos")]
 use std::process::Command;
 use std::time::Duration;
 
@@ -207,17 +208,27 @@ pub fn fetch_rescuetime(
 }
 
 /// Check if the RescueTime macOS desktop collector process is currently running.
-pub fn is_desktop_app_running() -> bool {
-    Command::new("pgrep")
-        .args(["-i", "rescuetime"])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+/// Returns `None` on non-macOS hosts (e.g. remote Linux boxes) where the Mac desktop app doesn't run.
+pub fn is_desktop_app_running() -> Option<bool> {
+    #[cfg(target_os = "macos")]
+    {
+        Some(
+            Command::new("pgrep")
+                .args(["-i", "rescuetime"])
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false),
+        )
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
 }
 
 /// Determine staleness reason if RescueTime looks dead or lagging behind active Mac usage.
 pub fn staleness_reason(
-    desktop_running: bool,
+    desktop_running: Option<bool>,
     rt_last_seen: Option<DateTime<Utc>>,
     mac_last_active: Option<DateTime<Utc>>,
     includes_today: bool,
@@ -225,7 +236,7 @@ pub fn staleness_reason(
     if !includes_today {
         return None;
     }
-    if !desktop_running {
+    if desktop_running == Some(false) {
         return Some("RescueTime desktop app is not running".to_string());
     }
     if let Some(mac_ts) = mac_last_active {

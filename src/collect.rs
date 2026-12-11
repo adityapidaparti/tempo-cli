@@ -546,21 +546,20 @@ pub fn check_status(tz: Tz, cfg: &Config) -> StatusReport {
     };
     sources.insert("safari_history".into(), safari_health);
 
-    // RescueTime (local check only: key + pgrep)
+    // RescueTime (local check only: key + macOS pgrep)
     let rt_health = match cfg.resolve_rescuetime_key() {
         None => SourceHealth {
             status: SourceStatus::Unavailable,
             last_seen_at: None,
             detail: "not configured (set RESCUETIME_API_KEY or ~/.config/rescuetime/api_key)".into(),
         },
-        Some(_) => {
-            if rescuetime::is_desktop_app_running() {
-                SourceHealth {
-                    status: SourceStatus::Record,
-                    last_seen_at: None,
-                    detail: "API key found; RescueTime desktop app is running".into(),
-                }
-            } else {
+        Some(_) => match rescuetime::is_desktop_app_running() {
+            Some(true) => SourceHealth {
+                status: SourceStatus::Record,
+                last_seen_at: None,
+                detail: "API key found; RescueTime desktop app is running".into(),
+            },
+            Some(false) => {
                 notes.push("rescuetime: stale (RescueTime desktop app is not running)".into());
                 SourceHealth {
                     status: SourceStatus::Stale,
@@ -568,7 +567,12 @@ pub fn check_status(tz: Tz, cfg: &Config) -> StatusReport {
                     detail: "API key found, but RescueTime desktop app is NOT running".into(),
                 }
             }
-        }
+            None => SourceHealth {
+                status: SourceStatus::Record,
+                last_seen_at: None,
+                detail: "API key configured (remote host; local desktop app check skipped)".into(),
+            },
+        },
     };
     sources.insert("rescuetime".into(), rt_health);
 
